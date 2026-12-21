@@ -1,0 +1,959 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>FingerSense | Dashboard</title>
+
+    <link rel="stylesheet"
+          href="{% static 'sensors/css/style.css' %}">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+
+    <script>
+        // Apply the saved theme before first paint, so the page never flashes
+        try {
+            const saved = localStorage.getItem('fs-theme');
+            if (saved) document.documentElement.dataset.theme = saved;
+        } catch (e) {}
+    </script>
+
+    <style>
+        /* ---------- Theme ---------- */
+        :root {
+            --bg: #0b0f1a;
+            --panel: #121826;
+            --panel-2: #172034;
+            --border: #232c42;
+            --text: #e8ecf5;
+            --muted: #8a94ad;
+            --accent: #8b7cf6;
+            --angle: #8b7cf6;
+            --pressure: #2dd4bf;
+            --emg: #f5b544;
+            --ok: #22c55e;
+            --bad: #ef4444;
+            --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 30px -18px rgba(0, 0, 0, 0.7);
+            --ease: cubic-bezier(.2, .7, .2, 1);
+            color-scheme: dark;
+        }
+        html[data-theme="light"] {
+            --bg: #f3f5fa;
+            --panel: #ffffff;
+            --panel-2: #f6f7fb;
+            --border: #e2e6ef;
+            --text: #141a2b;
+            --muted: #66708a;
+            --accent: #6d5ce8;
+            --angle: #6d5ce8;
+            --pressure: #0e9f8e;
+            --emg: #d48a0b;
+            --shadow: 0 1px 2px rgba(20, 26, 43, 0.04), 0 10px 28px -20px rgba(20, 26, 43, 0.35);
+            color-scheme: light;
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body { margin: 0; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            transition: background-color .4s var(--ease), color .4s var(--ease);
+        }
+
+        a { color: inherit; text-decoration: none; }
+
+        button { font: inherit; color: inherit; }
+
+        svg.i {
+            width: 20px;
+            height: 20px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex: none;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 3px;
+            border-radius: 10px;
+        }
+
+        /* ---------- Layout ---------- */
+        .app {
+            display: grid;
+            grid-template-columns: 256px minmax(0, 1fr);
+            min-height: 100vh;
+        }
+
+        /* ---------- Sidebar ---------- */
+        .sidebar {
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+            padding: 28px 18px 22px;
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            transition: background-color .4s var(--ease), border-color .4s var(--ease);
+        }
+
+        .brand {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            column-gap: 12px;
+            align-items: center;
+            padding: 0 8px;
+        }
+        .brand-icon {
+            grid-row: span 2;
+            display: grid;
+            place-items: center;
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: linear-gradient(140deg, var(--accent), color-mix(in srgb, var(--accent), #2dd4bf 45%));
+            color: #fff;
+        }
+        .brand-icon svg.i { width: 22px; height: 22px; }
+        .brand h1 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            line-height: 1.2;
+        }
+        .brand p {
+            margin: 0;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .navigation {
+            display: grid;
+            gap: 4px;
+        }
+        .nav-item {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-height: 44px;
+            padding: 0 14px;
+            border-radius: 12px;
+            color: var(--muted);
+            font-weight: 500;
+            transition: background-color .25s var(--ease), color .25s var(--ease), transform .25s var(--ease);
+        }
+        .nav-item:hover {
+            color: var(--text);
+            background: var(--panel-2);
+            transform: translateX(2px);
+        }
+        .nav-item.active {
+            color: var(--text);
+            background: color-mix(in srgb, var(--accent) 16%, transparent);
+        }
+        .nav-item.active::before {
+            content: "";
+            position: absolute;
+            left: -18px;
+            top: 10px;
+            bottom: 10px;
+            width: 3px;
+            border-radius: 0 3px 3px 0;
+            background: var(--accent);
+        }
+        .nav-item.active svg.i { color: var(--accent); }
+
+        .connection {
+            margin-top: auto;
+            padding: 14px 16px;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            background: var(--panel-2);
+            transition: border-color .4s var(--ease), background-color .4s var(--ease);
+        }
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 600;
+            color: var(--ok);
+            transition: color .4s var(--ease);
+        }
+        .connection p {
+            margin: 4px 0 0 20px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .status-dot {
+            position: relative;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--ok);
+            flex: none;
+            transition: background-color .4s var(--ease);
+        }
+        .status-dot::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: inherit;
+            animation: ping 1.6s var(--ease) infinite;
+        }
+        @keyframes ping {
+            0% { transform: scale(1); opacity: .6; }
+            100% { transform: scale(2.6); opacity: 0; }
+        }
+
+        /* connection status: red when no fresh data arrives */
+        body.offline .connection-status { color: var(--bad); }
+        body.offline .connection { border-color: color-mix(in srgb, var(--bad) 40%, var(--border)); }
+        body.offline .status-dot { background: var(--bad); }
+        body.offline .status-dot::after { animation: none; opacity: 0; }
+
+        .sidebar-footer {
+            padding: 0 8px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+        .sidebar-footer p { margin: 0; }
+
+        /* ---------- Main ---------- */
+        .main-content {
+            display: grid;
+            align-content: start;
+            gap: 22px;
+            padding: 26px clamp(16px, 3vw, 36px) 40px;
+            min-width: 0;
+        }
+
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .page-title {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .page-title h2 {
+            margin: 0;
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        #current-time {
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            padding: 0 14px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: var(--panel);
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+            font-weight: 500;
+        }
+        .theme-button {
+            display: grid;
+            place-items: center;
+            width: 40px;
+            height: 40px;
+            border: 1px solid var(--border);
+            border-radius: 50%;
+            background: var(--panel);
+            cursor: pointer;
+            transition: transform .4s var(--ease), background-color .25s var(--ease);
+        }
+        .theme-button:hover { background: var(--panel-2); }
+        .theme-button:active { transform: rotate(40deg) scale(.94); }
+        .theme-button .sun { display: none; }
+        html[data-theme="light"] .theme-button .sun { display: block; }
+        html[data-theme="light"] .theme-button .moon { display: none; }
+
+        /* ---------- Summary cards ---------- */
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+        }
+        .summary-card {
+            --c: var(--accent);
+            position: relative;
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 4px 14px;
+            padding: 18px 18px 14px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--panel);
+            box-shadow: var(--shadow);
+            overflow: hidden;
+            transition: transform .35s var(--ease), border-color .35s var(--ease), background-color .4s var(--ease);
+        }
+        .summary-card.angle { --c: var(--angle); }
+        .summary-card.pressure { --c: var(--pressure); }
+        .summary-card.emg-card { --c: var(--emg); }
+        .summary-card:hover {
+            transform: translateY(-3px);
+            border-color: color-mix(in srgb, var(--c) 55%, var(--border));
+        }
+        .card-icon {
+            display: grid;
+            place-items: center;
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            color: var(--c);
+            background: color-mix(in srgb, var(--c) 15%, transparent);
+        }
+        .card-info p {
+            margin: 0;
+            font-weight: 600;
+        }
+        .card-info span {
+            font-size: 13px;
+            color: var(--muted);
+        }
+        .card-value {
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+        }
+        .card-arrow {
+            position: absolute;
+            right: 16px;
+            top: 14px;
+            color: var(--muted);
+            opacity: 0;
+            transform: translate(-4px, 4px);
+            transition: opacity .3s var(--ease), transform .3s var(--ease);
+        }
+        .card-arrow svg.i { width: 16px; height: 16px; }
+        .summary-card:hover .card-arrow { opacity: 1; transform: none; }
+        .card-value { transition: opacity .25s var(--ease); }
+        .spark {
+            grid-column: 1 / -1;
+            width: 100%;
+            height: 34px;
+            margin-top: 6px;
+            overflow: visible;
+        }
+        .spark polyline {
+            fill: none;
+            stroke: var(--c);
+            stroke-width: 2;
+            stroke-linejoin: round;
+            stroke-linecap: round;
+            vector-effect: non-scaling-stroke;
+        }
+        .spark polygon { fill: color-mix(in srgb, var(--c) 14%, transparent); }
+
+        /* ---------- Panels ---------- */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+        .panel {
+            --c: var(--accent);
+            padding: 18px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--panel);
+            box-shadow: var(--shadow);
+            min-width: 0;
+            transition: background-color .4s var(--ease), border-color .4s var(--ease);
+        }
+        .panel.angle { --c: var(--angle); }
+        .panel.pressure { --c: var(--pressure); }
+        .panel.emg-panel { --c: var(--emg); }
+        .panel.wide { grid-column: 1 / -1; }
+        .panel-header {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .panel-header h3 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .panel-subtitle {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .live-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .live-grid.emg {
+            grid-template-columns: repeat(8, minmax(0, 1fr));
+        }
+        .live-tile {
+            display: grid;
+            gap: 4px;
+            padding: 14px 12px 12px;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            background: var(--panel-2);
+            min-width: 0;
+            transition: border-color .3s var(--ease), transform .3s var(--ease), background-color .4s var(--ease);
+        }
+        .live-tile:hover {
+            transform: translateY(-2px);
+            border-color: color-mix(in srgb, var(--c) 50%, var(--border));
+        }
+        .live-tile p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .live-tile h4 {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            transition: opacity .4s var(--ease);
+        }
+        .bar {
+            height: 6px;
+            margin-top: 6px;
+            border-radius: 99px;
+            background: color-mix(in srgb, var(--c) 14%, transparent);
+            overflow: hidden;
+        }
+        .bar i {
+            display: block;
+            height: 100%;
+            border-radius: inherit;
+            background: var(--c);
+            transform-origin: left;
+            transform: scaleX(0);
+        }
+
+        body.offline .live-tile h4,
+        body.offline .card-value { opacity: .45; }
+
+        /* ---------- Entrance ---------- */
+        .rise { animation: rise .6s var(--ease) both; }
+        @keyframes rise {
+            from { opacity: 0; transform: translateY(12px); }
+        }
+
+        /* ---------- Responsive ---------- */
+        @media (max-width: 1200px) {
+            .live-grid.emg { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        }
+        @media (max-width: 1100px) {
+            .charts-grid { grid-template-columns: minmax(0, 1fr); }
+        }
+        @media (max-width: 900px) {
+            .app { grid-template-columns: minmax(0, 1fr); }
+            .sidebar {
+                position: static;
+                height: auto;
+                flex-direction: row;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 12px 20px;
+                padding: 14px 16px;
+                border-right: 0;
+                border-bottom: 1px solid var(--border);
+            }
+            .navigation {
+                order: 3;
+                width: 100%;
+                display: flex;
+                overflow-x: auto;
+                scrollbar-width: none;
+            }
+            .nav-item { flex: none; }
+            .nav-item:hover { transform: none; }
+            .nav-item.active::before { display: none; }
+            .connection { margin: 0 0 0 auto; padding: 8px 12px; }
+            .sidebar-footer { display: none; }
+            .summary-grid { grid-template-columns: minmax(0, 1fr); }
+            .live-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+        @media (max-width: 480px) {
+            .connection p { display: none; }
+            .page-title h2 { font-size: 22px; }
+            .live-grid.emg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation: none !important;
+                transition: none !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- Icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></symbol>
+    <symbol id="i-pinch" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-5h4v5"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol>
+</svg>
+
+<div class="app">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+        <div class="brand">
+            <div class="brand-icon"><svg class="i"><use href="#i-hand"/></svg></div>
+            <h1>FingerSense</h1>
+            <p>Smart Hand Monitoring</p>
+        </div>
+
+        <nav class="navigation">
+            <a href="#" class="nav-item active" aria-current="page">
+                <svg class="i"><use href="#i-home"/></svg>
+                Dashboard
+            </a>
+
+            <a href="#" class="nav-item">
+                <svg class="i"><use href="#i-chart"/></svg>
+                Analytics
+            </a>
+
+            <a href="#" class="nav-item">
+                <svg class="i"><use href="#i-clock"/></svg>
+                History
+            </a>
+
+            <a href="#" class="nav-item">
+                <svg class="i"><use href="#i-gear"/></svg>
+                Settings
+            </a>
+        </nav>
+
+        <div class="connection">
+            <div class="connection-status" role="status" aria-live="polite">
+                <span class="status-dot"></span>
+                <span id="conn-label">Connecting...</span>
+            </div>
+
+            <p id="conn-device">ESP32</p>
+        </div>
+
+        <div class="sidebar-footer">
+            <p>FingerSense v1.0.0</p>
+            <p>Powered by Django</p>
+        </div>
+
+    </aside>
+
+
+    <!-- Main content -->
+    <main class="main-content">
+
+        <header class="topbar rise">
+            <div class="page-title">
+                <span class="status-dot"></span>
+                <h2>Live Data</h2>
+            </div>
+
+            <div class="topbar-right">
+                <span id="current-time">--:--:--</span>
+                <button class="theme-button" id="theme-button" type="button" aria-label="Toggle theme">
+                    <svg class="i moon"><use href="#i-moon"/></svg>
+                    <svg class="i sun"><use href="#i-sun"/></svg>
+                </button>
+            </div>
+        </header>
+
+
+        <!-- Summary cards -->
+        <section class="summary-grid">
+
+            <a href="{% url 'finger_angles' %}" class="summary-card purple angle rise" style="animation-delay:.05s">
+                <div class="card-icon"><svg class="i"><use href="#i-hand"/></svg></div>
+
+                <div class="card-info">
+                    <p>Finger Angles</p>
+                    <span>Average finger angle</span>
+                </div>
+
+                <strong class="card-value" id="average-angle">0°</strong>
+                <span class="card-arrow"><svg class="i"><use href="#i-arrow"/></svg></span>
+                <svg class="spark" id="spark-angle" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </a>
+
+            <a href="{% url 'finger_pressure' %}" class="summary-card purple pressure rise" style="animation-delay:.1s">
+                <div class="card-icon"><svg class="i"><use href="#i-pinch"/></svg></div>
+
+                <div class="card-info">
+                    <p>Finger Pressure</p>
+                    <span>Average sensor value</span>
+                </div>
+
+                <strong class="card-value" id="average-pressure">0.00</strong>
+                <span class="card-arrow"><svg class="i"><use href="#i-arrow"/></svg></span>
+                <svg class="spark" id="spark-pressure" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </a>
+
+            <a href="{% url 'emg_signals' %}" class="summary-card purple emg-card rise" style="animation-delay:.15s">
+                <div class="card-icon"><svg class="i"><use href="#i-bolt"/></svg></div>
+
+                <div class="card-info">
+                    <p>EMG Activity</p>
+                    <span>Muscle activity</span>
+                </div>
+
+                <strong class="card-value" id="emg-activity">0.00</strong>
+                <span class="card-arrow"><svg class="i"><use href="#i-arrow"/></svg></span>
+                <svg class="spark" id="spark-emg" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </a>
+
+        </section>
+
+
+        <!-- Live values -->
+        <section class="charts-grid">
+
+            <div class="panel angle rise" style="animation-delay:.2s">
+                <div class="panel-header">
+                    <h3>Finger Angles</h3>
+                    <span class="panel-subtitle">Live monitoring</span>
+                </div>
+
+                <div class="live-grid">
+                    <div class="live-tile">
+                        <p>Thumb</p>
+                        <h4 id="angle-thumb">0°</h4>
+                        <div class="bar"><i id="bar-angle-thumb"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>Index</p>
+                        <h4 id="angle-index">0°</h4>
+                        <div class="bar"><i id="bar-angle-index"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>Middle</p>
+                        <h4 id="angle-middle">0°</h4>
+                        <div class="bar"><i id="bar-angle-middle"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>Ring</p>
+                        <h4 id="angle-ring">0°</h4>
+                        <div class="bar"><i id="bar-angle-ring"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>Little</p>
+                        <h4 id="angle-little">0°</h4>
+                        <div class="bar"><i id="bar-angle-little"></i></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel pressure rise" style="animation-delay:.25s">
+                <div class="panel-header">
+                    <h3>Finger Pressure</h3>
+                    <span class="panel-subtitle">Live monitoring</span>
+                </div>
+
+                <div class="live-grid">
+                    <div class="live-tile">
+                        <p>Thumb</p>
+                        <h4 id="pressure-thumb">0.0 N</h4>
+                        <div class="bar"><i id="bar-pressure-thumb"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>Index</p>
+                        <h4 id="pressure-index">0.0 N</h4>
+                        <div class="bar"><i id="bar-pressure-index"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>Middle</p>
+                        <h4 id="pressure-middle">0.0 N</h4>
+                        <div class="bar"><i id="bar-pressure-middle"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>Ring</p>
+                        <h4 id="pressure-ring">0.0 N</h4>
+                        <div class="bar"><i id="bar-pressure-ring"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>Little</p>
+                        <h4 id="pressure-little">0.0 N</h4>
+                        <div class="bar"><i id="bar-pressure-little"></i></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel wide emg-panel rise" style="animation-delay:.3s">
+                <div class="panel-header">
+                    <h3>EMG Signals</h3>
+                    <span class="panel-subtitle">8 channels</span>
+                </div>
+
+                <div class="live-grid emg">
+                    <div class="live-tile">
+                        <p>CH1</p>
+                        <h4 id="emg-1">0</h4>
+                        <div class="bar"><i id="bar-emg-1"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>CH2</p>
+                        <h4 id="emg-2">0</h4>
+                        <div class="bar"><i id="bar-emg-2"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>CH3</p>
+                        <h4 id="emg-3">0</h4>
+                        <div class="bar"><i id="bar-emg-3"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>CH4</p>
+                        <h4 id="emg-4">0</h4>
+                        <div class="bar"><i id="bar-emg-4"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>CH5</p>
+                        <h4 id="emg-5">0</h4>
+                        <div class="bar"><i id="bar-emg-5"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>CH6</p>
+                        <h4 id="emg-6">0</h4>
+                        <div class="bar"><i id="bar-emg-6"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>CH7</p>
+                        <h4 id="emg-7">0</h4>
+                        <div class="bar"><i id="bar-emg-7"></i></div>
+                    </div>
+                    <div class="live-tile">
+                        <p>CH8</p>
+                        <h4 id="emg-8">0</h4>
+                        <div class="bar"><i id="bar-emg-8"></i></div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+
+<script>
+{
+    const API_LATEST = "{% url 'sensor-data-latest' %}";
+    const FINGERS = ['thumb', 'index', 'middle', 'ring', 'little'];
+
+    // Bar scales: change these to match your sensors
+    const ANGLE_MAX = 180;      // degrees
+    const PRESSURE_MAX = 20;    // newtons
+    const EMG_MAX = 128;        // absolute raw value
+
+    const POLL_MS = 200;
+    const REQUEST_TIMEOUT_MS = 2000;
+    const HISTORY = 60;         // points in each sparkline
+
+    // Connection check: data counts as live while the newest record keeps changing
+    const OFFLINE_AFTER_MS = 3000;
+    let lastId = null;
+    let lastChange = Date.now();
+    let busy = false;
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    function setText(id, text) {
+        const el = document.getElementById(id);
+        if (el && el.textContent !== text) el.textContent = text;
+    }
+
+    function mean(list) {
+        return list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0;
+    }
+
+    function clamp01(x) {
+        return Math.max(0, Math.min(1, x));
+    }
+
+    function setConnected(connected) {
+        document.body.classList.toggle('offline', !connected);
+        setText('conn-label', connected ? 'Connected' : 'Disconnected');
+        setText('conn-device', connected ? 'ESP32 Online' : 'ESP32 Offline');
+    }
+
+    // ---- Smooth number animation ----
+    // Each value glides to its new target instead of jumping.
+    const values = new Map();
+
+    function setValue(id, target, format, max) {
+        let v = values.get(id);
+        if (!v) {
+            v = { cur: target, target, format, max, bar: document.getElementById('bar-' + id) };
+            values.set(id, v);
+        }
+        v.target = target;
+    }
+
+    let lastFrame = performance.now();
+    function frame(now) {
+        const dt = Math.min(100, now - lastFrame);
+        lastFrame = now;
+        const k = reduceMotion.matches ? 1 : 1 - Math.exp(-dt / 70);
+
+        values.forEach((v, id) => {
+            v.cur += (v.target - v.cur) * k;
+            if (Math.abs(v.target - v.cur) < 0.001) v.cur = v.target;
+            setText(id, v.format(v.cur));
+            if (v.bar) v.bar.style.transform = 'scaleX(' + clamp01(Math.abs(v.cur) / v.max).toFixed(4) + ')';
+        });
+        requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    // ---- Sparklines ----
+    const history = { angle: [], pressure: [], emg: [] };
+
+    function pushHistory(key, value) {
+        const list = history[key];
+        list.push(value);
+        if (list.length > HISTORY) list.shift();
+
+        const svg = document.getElementById('spark-' + key);
+        if (!svg || list.length < 2) return;
+
+        const min = Math.min(...list);
+        const max = Math.max(...list);
+        const span = max - min || 1;
+        const step = 100 / (HISTORY - 1);
+        const offset = (HISTORY - list.length) * step;
+
+        const pts = list.map((y, i) =>
+            (offset + i * step).toFixed(2) + ',' + (28 - ((y - min) / span) * 26).toFixed(2)
+        ).join(' ');
+
+        svg.innerHTML =
+            '<polygon points="' + offset.toFixed(2) + ',30 ' + pts + ' 100,30"/>' +
+            '<polyline points="' + pts + '"/>';
+    }
+
+    // ---- Polling ----
+    async function tick() {
+        if (busy || document.hidden) return;
+        busy = true;
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+        try {
+            const response = await fetch(API_LATEST, {
+                cache: 'no-store',
+                signal: controller.signal,
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!response.ok) throw new Error('API ' + response.status);
+            const data = await response.json();
+
+            if (data.id !== lastId) {
+                lastId = data.id;
+                lastChange = Date.now();
+            }
+            setConnected(Date.now() - lastChange < OFFLINE_AFTER_MS);
+
+            const angles = FINGERS.map(f => Number(data[f + '_angle']) || 0);
+            const pressures = FINGERS.map(f => Number(data[f + '_pressure']) || 0);
+            const emg = Array.from({ length: 8 }, (_, i) => Number(data['emg_' + (i + 1)]) || 0);
+
+            FINGERS.forEach((f, i) => {
+                setValue('angle-' + f, angles[i], v => Math.round(v) + '°', ANGLE_MAX);
+                setValue('pressure-' + f, pressures[i], v => v.toFixed(1) + ' N', PRESSURE_MAX);
+            });
+            emg.forEach((v, i) => setValue('emg-' + (i + 1), v, x => String(Math.round(x)), EMG_MAX));
+
+            const avgAngle = mean(angles);
+            const avgPressure = mean(pressures);
+            const activity = mean(emg.map(Math.abs)) / EMG_MAX;
+
+            setValue('average-angle', avgAngle, v => Math.round(v) + '°', ANGLE_MAX);
+            setValue('average-pressure', avgPressure, v => v.toFixed(2), PRESSURE_MAX);
+            setValue('emg-activity', activity, v => v.toFixed(2), 1);
+
+            pushHistory('angle', avgAngle);
+            pushHistory('pressure', avgPressure);
+            pushHistory('emg', activity);
+        } catch (e) {
+            console.error('Could not load live data:', e);
+            setConnected(false);
+        } finally {
+            clearTimeout(timer);
+            busy = false;
+        }
+    }
+
+    function updateClock() {
+        setText('current-time', new Date().toLocaleTimeString('en-GB'));
+    }
+
+    setInterval(tick, POLL_MS);
+    setInterval(updateClock, 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+    tick();
+    updateClock();
+
+    // ---- Theme toggle ----
+    document.getElementById('theme-button').addEventListener('click', () => {
+        const root = document.documentElement;
+        const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+        root.dataset.theme = next;
+        try { localStorage.setItem('fs-theme', next); } catch (e) {}
+    });
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,249 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Finger Angles | FingerSense</title>
+
+    <link rel="stylesheet" href="{% static 'sensors/css/style.css' %}">
+
+    <style>
+        /* Hand stays on the right side; it drops below only on narrow screens */
+        .finger-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr);
+            gap: 25px;
+            align-items: start;
+        }
+        .finger-layout .hand-panel { min-height: 0; }
+        .finger-layout .hand-model-container { height: 560px; min-height: 0; }
+
+        @media (max-width: 800px) {
+            .finger-layout { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="app">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">✋</div>
+            <h1>FingerSense</h1>
+            <p>Smart Hand Monitoring</p>
+        </div>
+
+        <nav class="navigation">
+            <a href="{% url 'dashboard' %}" class="nav-item">⌂ Dashboard</a>
+            <a href="#" class="nav-item active">✋ Finger Angles</a>
+            <a href="{% url 'finger_pressure' %}" class="nav-item">◉ Finger Pressure</a>
+            <a href="{% url 'emg_signals' %}" class="nav-item">〰 EMG Signals</a>
+            <a href="#" class="nav-item">◷ History</a>
+        </nav>
+
+        <div class="connection">
+            <div class="connection-status">
+                <span class="status-dot"></span>
+                Connected
+            </div>
+            <p>ESP32 Online</p>
+        </div>
+    </aside>
+
+
+<main class="main-content">
+
+    <header class="topbar">
+        <div class="page-title">
+            <h2>Finger Angles</h2>
+        </div>
+        <div class="topbar-right">
+            <span id="current-time">--:--:--</span>
+        </div>
+    </header>
+
+    <div class="finger-layout">
+
+        <!-- LEFT SIDE -->
+        <div class="finger-left">
+
+            <section>
+                <h2>Finger Measurements</h2>
+                <p>Real-time bending angle monitoring</p>
+
+                <div class="summary-grid">
+
+                    <div class="summary-card purple">
+                        <div class="card-info">
+                            <p>Thumb</p>
+                            <h3 id="thumb-angle">25°</h3>
+                            <span>Thumb angle</span>
+                        </div>
+                    </div>
+
+                    <div class="summary-card blue">
+                        <div class="card-info">
+                            <p>Index Finger</p>
+                            <h3 id="index-angle">40°</h3>
+                            <span>Index angle</span>
+                        </div>
+                    </div>
+
+                    <div class="summary-card green">
+                        <div class="card-info">
+                            <p>Middle Finger</p>
+                            <h3 id="middle-angle">55°</h3>
+                            <span>Middle angle</span>
+                        </div>
+                    </div>
+
+                    <div class="summary-card purple">
+                        <div class="card-info">
+                            <p>Ring Finger</p>
+                            <h3 id="ring-angle">35°</h3>
+                            <span>Ring angle</span>
+                        </div>
+                    </div>
+
+                    <div class="summary-card blue">
+                        <div class="card-info">
+                            <p>Little Finger</p>
+                            <h3 id="little-angle">20°</h3>
+                            <span>Little angle</span>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+            <section class="panel" style="margin-top: 25px;">
+                <div class="panel-header">
+                    <h3>Finger Angles Overview</h3>
+                    <span class="panel-subtitle">Angle over time</span>
+                </div>
+
+                <div style="height: 350px; padding: 15px;">
+                    <canvas id="angleChart" style="width: 100%; height: 100%;"></canvas>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 0 20px 18px; color: var(--muted); font-size: 13px;">
+                    <span><i style="display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;background:#8b5cf6"></i>Thumb</span>
+                    <span><i style="display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;background:#3b82f6"></i>Index</span>
+                    <span><i style="display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;background:#10b981"></i>Middle</span>
+                    <span><i style="display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;background:#06b6d4"></i>Ring</span>
+                    <span><i style="display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;background:#f59e0b"></i>Little</span>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- RIGHT SIDE: HAND -->
+        <aside class="hand-panel">
+
+            <div class="panel-header">
+                <h3>Hand Model</h3>
+                <span class="panel-subtitle">Live visualization</span>
+            </div>
+
+            <div class="hand-model-container">
+                <div id="hand3d"></div>
+            </div>
+
+        </aside>
+
+    </div>
+
+</main>
+
+</div>
+
+<script>
+    // ---- Live data from the API ----
+    const API_LATEST = "{% url 'sensor-data-latest' %}";
+    const FINGERS = ['thumb', 'index', 'middle', 'ring', 'little'];
+    const COLORS  = ['#8b5cf6', '#3b82f6', '#10b981', '#06b6d4', '#f59e0b'];
+    const MAX_ANGLE = 90;
+    const POINTS = 50;        // 10 s at 5 Hz
+
+    const history = FINGERS.map(() => new Array(POINTS).fill(0));
+
+    async function getAngles() {
+        const response = await fetch(API_LATEST);
+        if (!response.ok) throw new Error('API ' + response.status);
+        const data = await response.json();
+        const angles = {};
+        FINGERS.forEach(name => { angles[name] = Number(data[name + '_angle']) || 0; });
+        return angles;
+    }
+
+    function drawChart() {
+        const canvas = document.getElementById('angleChart');
+        const dpr = window.devicePixelRatio || 1;
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+
+        const left = 36, bottom = 22, top = 8;
+        const pw = w - left - 6, ph = h - bottom - top;
+
+        ctx.font = '11px sans-serif';
+        ctx.fillStyle = '#8b9bb8';
+        ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+        ctx.lineWidth = 1;
+        for (let a = 0; a <= MAX_ANGLE; a += 30) {
+            const y = top + ph - (a / MAX_ANGLE) * ph;
+            ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + pw, y); ctx.stroke();
+            ctx.fillText(a + '°', 2, y + 4);
+        }
+        ctx.fillText('-10 s', left, h - 6);
+        ctx.fillText('now', left + pw - 22, h - 6);
+
+        history.forEach((series, i) => {
+            ctx.beginPath();
+            series.forEach((v, k) => {
+                const x = left + (k / (POINTS - 1)) * pw;
+                const y = top + ph - (Math.min(v, MAX_ANGLE) / MAX_ANGLE) * ph;
+                k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = COLORS[i];
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        });
+    }
+
+    let busy = false;
+
+    async function tick() {
+        if (busy) return;
+        busy = true;
+        try {
+            const angles = await getAngles();
+            FINGERS.forEach((name, i) => {
+                history[i].push(angles[name]);
+                history[i].shift();
+                document.getElementById(name + '-angle').textContent = Math.round(angles[name]) + '°';
+            });
+            drawChart();
+            if (typeof window.setFingerAngles === 'function') {
+                window.setFingerAngles(angles);
+            }
+        } catch (e) {
+            console.error('Could not load angle data:', e);
+        }
+        document.getElementById('current-time').textContent = new Date().toLocaleTimeString('en-GB');
+        busy = false;
+    }
+
+    setInterval(tick, 200);
+    tick();
+</script>
+
+<script type="module" src="{% static 'sensors/js/finger_angles.js' %}?v=3"></script>
+</body>
+</html>

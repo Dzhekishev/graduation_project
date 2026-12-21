@@ -1,0 +1,245 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Finger Pressure | FingerSense</title>
+
+    <link rel="stylesheet" href="{% static 'sensors/css/style.css' %}">
+
+    <style>
+        .pressure-bar {
+            height: 8px;
+            margin-top: 14px;
+            border-radius: 99px;
+            background: rgba(148, 163, 184, 0.15);
+            overflow: hidden;
+        }
+        .pressure-bar div {
+            height: 100%;
+            width: 0;
+            border-radius: 99px;
+            background: var(--blue);
+            transition: width 0.15s linear;
+        }
+        .summary-card.purple .pressure-bar div { background: var(--purple); }
+        .summary-card.green .pressure-bar div { background: var(--green); }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 18px;
+            padding: 0 20px 18px;
+            color: var(--muted);
+            font-size: 13px;
+        }
+        .legend i {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            margin-right: 6px;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="app">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">✋</div>
+            <h1>FingerSense</h1>
+            <p>Smart Hand Monitoring</p>
+        </div>
+
+        <nav class="navigation">
+            <a href="{% url 'dashboard' %}" class="nav-item">⌂ Dashboard</a>
+            <a href="{% url 'finger_angles' %}" class="nav-item">✋ Finger Angles</a>
+            <a href="#" class="nav-item active">◉ Finger Pressure</a>
+            <a href="{% url 'emg_signals' %}" class="nav-item">〰 EMG Signals</a>
+            <a href="#" class="nav-item">◷ History</a>
+        </nav>
+
+        <div class="connection">
+            <div class="connection-status">
+                <span class="status-dot"></span>
+                Connected
+            </div>
+            <p>ESP32 Online</p>
+        </div>
+    </aside>
+
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div class="page-title">
+                <h2>Finger Pressure</h2>
+            </div>
+            <div class="topbar-right">
+                <span id="current-time">--:--:--</span>
+            </div>
+        </header>
+
+        <section>
+            <h2>Finger Measurements</h2>
+            <p>Real-time pressure monitoring (FSR 400)</p>
+
+            <div class="summary-grid">
+
+                <div class="summary-card purple">
+                    <div class="card-info">
+                        <p>Thumb</p>
+                        <h3 id="thumb-pressure">0.0 N</h3>
+                        <span>Thumb pressure</span>
+                        <div class="pressure-bar"><div id="thumb-bar"></div></div>
+                    </div>
+                </div>
+
+                <div class="summary-card blue">
+                    <div class="card-info">
+                        <p>Index Finger</p>
+                        <h3 id="index-pressure">0.0 N</h3>
+                        <span>Index pressure</span>
+                        <div class="pressure-bar"><div id="index-bar"></div></div>
+                    </div>
+                </div>
+
+                <div class="summary-card green">
+                    <div class="card-info">
+                        <p>Middle Finger</p>
+                        <h3 id="middle-pressure">0.0 N</h3>
+                        <span>Middle pressure</span>
+                        <div class="pressure-bar"><div id="middle-bar"></div></div>
+                    </div>
+                </div>
+
+                <div class="summary-card purple">
+                    <div class="card-info">
+                        <p>Ring Finger</p>
+                        <h3 id="ring-pressure">0.0 N</h3>
+                        <span>Ring pressure</span>
+                        <div class="pressure-bar"><div id="ring-bar"></div></div>
+                    </div>
+                </div>
+
+                <div class="summary-card blue">
+                    <div class="card-info">
+                        <p>Little Finger</p>
+                        <h3 id="little-pressure">0.0 N</h3>
+                        <span>Little pressure</span>
+                        <div class="pressure-bar"><div id="little-bar"></div></div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <section class="panel" style="margin-top: 25px;">
+            <div class="panel-header">
+                <h3>Finger Pressure Overview</h3>
+                <span class="panel-subtitle">Pressure over time, last 10 s</span>
+            </div>
+
+            <div style="height: 320px; padding: 15px;">
+                <canvas id="pressureChart" style="width: 100%; height: 100%;"></canvas>
+            </div>
+
+            <div class="legend">
+                <span><i style="background:#8b5cf6"></i>Thumb</span>
+                <span><i style="background:#3b82f6"></i>Index</span>
+                <span><i style="background:#10b981"></i>Middle</span>
+                <span><i style="background:#06b6d4"></i>Ring</span>
+                <span><i style="background:#f59e0b"></i>Little</span>
+            </div>
+        </section>
+
+    </main>
+
+</div>
+
+<script>
+    // ---- Live data from the API ----
+    const API_LATEST = "{% url 'sensor-data-latest' %}";
+    const FINGERS = ['thumb', 'index', 'middle', 'ring', 'little'];
+    const COLORS  = ['#8b5cf6', '#3b82f6', '#10b981', '#06b6d4', '#f59e0b'];
+    const MAX_N   = 10;       // top of the scale, newtons
+    const POINTS  = 50;       // 10 s at 5 Hz
+
+    const history = FINGERS.map(() => new Array(POINTS).fill(0));
+
+    async function getPressures() {
+        const response = await fetch(API_LATEST);
+        if (!response.ok) throw new Error('API ' + response.status);
+        const data = await response.json();
+        return FINGERS.map(name => Number(data[name + '_pressure']) || 0);
+    }
+
+    function drawChart() {
+        const canvas = document.getElementById('pressureChart');
+        const dpr = window.devicePixelRatio || 1;
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+
+        const left = 36, bottom = 22, top = 8;
+        const pw = w - left - 6, ph = h - bottom - top;
+
+        ctx.font = '11px sans-serif';
+        ctx.fillStyle = '#8b9bb8';
+        ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+        ctx.lineWidth = 1;
+        for (let n = 0; n <= MAX_N; n += 2.5) {
+            const y = top + ph - (n / MAX_N) * ph;
+            ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + pw, y); ctx.stroke();
+            ctx.fillText(n.toFixed(1), 2, y + 4);
+        }
+        ctx.fillText('-10 s', left, h - 6);
+        ctx.fillText('now', left + pw - 22, h - 6);
+
+        history.forEach((series, i) => {
+            ctx.beginPath();
+            series.forEach((v, k) => {
+                const x = left + (k / (POINTS - 1)) * pw;
+                const y = top + ph - (v / MAX_N) * ph;
+                k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = COLORS[i];
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        });
+    }
+
+    let busy = false;
+
+    async function tick() {
+        if (busy) return;
+        busy = true;
+        try {
+            const values = await getPressures();
+            values.forEach((v, i) => {
+                history[i].push(v);
+                history[i].shift();
+                document.getElementById(FINGERS[i] + '-pressure').textContent = v.toFixed(1) + ' N';
+                document.getElementById(FINGERS[i] + '-bar').style.width = Math.min(100, v / MAX_N * 100) + '%';
+            });
+            drawChart();
+        } catch (e) {
+            console.error('Could not load pressure data:', e);
+        }
+        document.getElementById('current-time').textContent = new Date().toLocaleTimeString('en-GB');
+        busy = false;
+    }
+
+    setInterval(tick, 200);
+    tick();
+</script>
+
+</body>
+</html>
