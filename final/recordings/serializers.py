@@ -6,4 +6,4 @@ class SensorDataSerializer(serializers.ModelSerializer):
     class Meta:
         model = SensorData
         fields = '__all__'
-        read_only_fields = ['id', 'timestamp']
+        read_only_fields = ['id', 'timestamp', 'recording']

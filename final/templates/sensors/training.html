@@ -1,0 +1,280 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Training | FingerSense</title>
+
+    <link rel="stylesheet" href="{% static 'sensors/css/style.css' %}">
+
+    <style>
+        .main-content { display: grid; gap: 22px; align-content: start; }
+        .topbar { margin-bottom: 0; }
+        .panel-header { margin-bottom: 18px; }
+
+        .objects { display: flex; flex-wrap: wrap; gap: 12px; border: 0; }
+        .objects label { cursor: pointer; }
+        .objects input { position: absolute; opacity: 0; }
+        .objects span {
+            display: block;
+            padding: 14px 18px;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 12px;
+            font-weight: 600;
+        }
+        .objects small { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
+        .objects label:hover span { background: var(--panel-hover); }
+        .objects input:checked + span { border-color: var(--blue); background: rgba(59, 130, 246, 0.2); }
+        .objects input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
+
+        .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+
+        .btn, .field {
+            min-height: 44px;
+            padding: 0 16px;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 10px;
+            background: var(--sidebar);
+            color: var(--text);
+            font: inherit;
+        }
+        .btn { cursor: pointer; font-weight: 600; }
+        .btn:hover { background: var(--panel-hover); }
+        .btn.primary { background: #2563eb; border-color: #2563eb; color: white; }
+        .btn.primary:hover { background: #1d4ed8; }
+        .btn:disabled { opacity: 0.5; cursor: default; }
+        .btn.small { min-height: 34px; padding: 0 12px; font-size: 13px; }
+
+        .active-title { font-size: 28px; font-weight: 700; }
+        .hint { color: var(--muted); font-size: 14px; line-height: 1.6; }
+        .message { padding: 14px 18px; border: 1px solid #ef4444; border-radius: 12px; }
+
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+        th { color: var(--muted); font-weight: 500; }
+        td.hit { font-weight: 700; background: rgba(16, 185, 129, 0.16); }
+        .warn { color: #fbbf24; }
+        .accuracy { font-size: 40px; font-weight: 700; }
+    </style>
+</head>
+
+<body>
+
+<div class="app">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">✋</div>
+            <h1>FingerSense</h1>
+            <p>Smart Hand Monitoring</p>
+        </div>
+
+        <nav class="navigation">
+            <a href="{% url 'dashboard' %}" class="nav-item">⌂ Dashboard</a>
+            <a href="{% url 'finger_angles' %}" class="nav-item">✋ Finger Angles</a>
+            <a href="{% url 'finger_pressure' %}" class="nav-item">◉ Finger Pressure</a>
+            <a href="{% url 'emg_signals' %}" class="nav-item">〰 EMG Signals</a>
+            <a href="#" class="nav-item active">● Training</a>
+            <a href="#" class="nav-item">◷ History</a>
+        </nav>
+    </aside>
+
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div class="page-title">
+                <h2>Training</h2>
+            </div>
+        </header>
+
+        {% for message in messages %}
+            <p class="message" role="alert">{{ message }}</p>
+        {% endfor %}
+
+        <!-- Record a touch -->
+        <section class="panel">
+            {% if active %}
+                <div class="panel-header">
+                    <h3>Recording</h3>
+                </div>
+                <p class="active-title">{{ active.touch_object }}</p>
+                <p class="hint"><span id="record-state">Get ready...</span></p>
+                <form method="post" action="{% url 'stop_recording' %}" class="row">
+                    {% csrf_token %}
+                    <button class="btn">Stop</button>
+                </form>
+            {% else %}
+                <div class="panel-header">
+                    <h3>What are you going to touch?</h3>
+                </div>
+
+                <form method="post" action="{% url 'start_recording' %}">
+                    {% csrf_token %}
+                    <fieldset class="objects" aria-label="Object">
+                        {% for object in objects %}
+                            <label>
+                                <input type="radio" name="touch_object" value="{{ object.pk }}" required
+                                       {% if object.pk == selected_object %}checked{% endif %}>
+                                <span>{{ object.name }}
+                                    <small>{{ object.recording_count }} recording{{ object.recording_count|pluralize }}</small>
+                                </span>
+                            </label>
+                        {% endfor %}
+                    </fieldset>
+                    <div class="row">
+                        <select class="field" name="duration" aria-label="Duration">
+                            {% for seconds in durations %}
+                                <option value="{{ seconds }}" {% if seconds == selected_duration %}selected{% endif %}>{{ seconds }} seconds</option>
+                            {% endfor %}
+                        </select>
+                        <button class="btn primary">Start recording</button>
+                        <span class="hint">Recording starts after a 3 second countdown.</span>
+                    </div>
+                </form>
+
+                <form method="post" action="{% url 'add_object' %}" class="row">
+                    {% csrf_token %}
+                    <input class="field" name="name" maxlength="60" placeholder="New object" aria-label="New object" required>
+                    <button class="btn">Add object</button>
+                </form>
+            {% endif %}
+        </section>
+
+        <!-- Model -->
+        <section class="panel">
+            <div class="panel-header">
+                <h3>Model</h3>
+                {% if result %}<span class="panel-subtitle">Trained {{ result.trained_at|timesince }} ago</span>{% endif %}
+            </div>
+
+            {% if result %}
+                <p class="accuracy">{{ result.accuracy }}%</p>
+                <p class="hint">
+                    correct on recordings the model did not see
+                    ({{ result.recordings }} recordings, {{ result.windows }} one-second windows)
+                </p>
+                {% if result.skipped %}
+                    <p class="hint warn">Not used, only 1 usable recording: {{ result.skipped|join:", " }}</p>
+                {% endif %}
+                <div class="table-wrap" style="margin-top: 16px;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Touched ↓ / Model said →</th>
+                                {% for label in result.labels %}<th>{{ label }}</th>{% endfor %}
+                                <th>Correct</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in result.rows %}
+                                <tr>
+                                    <td>{{ row.name }}</td>
+                                    {% for count in row.counts %}
+                                        <td {% if forloop.counter == forloop.parentloop.counter %}class="hit"{% endif %}>{{ count }}</td>
+                                    {% endfor %}
+                                    <td>{{ row.correct }}%</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="hint">Not trained yet. Record at least 2 objects, each at least 2 times.</p>
+            {% endif %}
+
+            <form method="post" action="{% url 'train_model' %}" class="row" id="train-form">
+                {% csrf_token %}
+                <button class="btn primary" {% if active %}disabled{% endif %}>Train model</button>
+            </form>
+        </section>
+
+        <!-- Saved recordings -->
+        <section class="panel">
+            <div class="panel-header">
+                <h3>Recordings</h3>
+                <span class="panel-subtitle">{{ recordings|length }} total</span>
+            </div>
+
+            {% if recordings %}
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>Object</th><th>Started</th><th>Samples</th><th>Check</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            {% for recording in recordings %}
+                                <tr>
+                                    <td>{{ recording.touch_object }}</td>
+                                    <td><time datetime="{{ recording.started_at|date:'c' }}">{{ recording.started_at|date:"Y-m-d H:i:s" }}</time></td>
+                                    <td>{{ recording.sample_count }}</td>
+                                    <td class="warn">
+                                        {% if recording == active %}
+                                        {% elif not recording.sample_count %}No data, is the collector running?
+                                        {% else %}
+                                            {% if not recording.max_pressure %}No pressure signal.{% endif %}
+                                            {% if not recording.max_emg %}No EMG signal.{% endif %}
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if recording != active %}
+                                            <form method="post" action="{% url 'delete_recording' recording.pk %}">
+                                                {% csrf_token %}
+                                                <button class="btn small" aria-label="Delete recording of {{ recording.touch_object }}">Delete</button>
+                                            </form>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="hint">No recordings yet.</p>
+            {% endif %}
+        </section>
+
+    </main>
+
+</div>
+
+<script>
+    // Show times in the time zone of this computer
+    document.querySelectorAll('time').forEach(el => {
+        el.textContent = new Date(el.dateTime).toLocaleString('en-GB');
+    });
+
+    document.getElementById('train-form').addEventListener('submit', event => {
+        const button = event.target.querySelector('button');
+        button.disabled = true;
+        button.textContent = 'Training...';
+    });
+
+    // While recording: show the countdown, then reload the page when it ends
+    const state = document.getElementById('record-state');
+
+    async function updateState() {
+        try {
+            const response = await fetch("{% url 'recording_status' %}");
+            const data = await response.json();
+            if (!data.active) {
+                location.reload();
+                return;
+            }
+            state.textContent = data.starts_in > 0
+                ? `Take the object in your hand: ${Math.ceil(data.starts_in)}`
+                : `Recording, ${Math.ceil(data.ends_in)} s left, ${data.samples} samples saved`;
+        } catch (error) {
+            state.textContent = 'No connection to the server';
+        }
+        setTimeout(updateState, 250);
+    }
+
+    if (state) updateState();
+</script>
+
+</body>
+</html>
