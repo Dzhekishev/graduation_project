@@ -1,4 +1,40 @@
 from django.db import models
+from django.utils import timezone
+
+
+class TouchObject(models.Model):
+    """What the hand touches: the label the model learns to recognise."""
+    name = models.CharField(max_length=60, unique=True)
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return self.name
+
+
+class Recording(models.Model):
+    """One touch. Sensor data received between started_at and ended_at gets its label."""
+    touch_object = models.ForeignKey(TouchObject, on_delete=models.PROTECT, related_name='recordings')
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ['-id']
+
+    def __str__(self):
+        return f"{self.touch_object} #{self.pk}"
+
+    @classmethod
+    def unfinished(cls):
+        """The recording that is counting down or running now, or None."""
+        return cls.objects.filter(ended_at__gt=timezone.now()).first()
+
+    @classmethod
+    def running(cls):
+        """The recording that new sensor data belongs to, or None."""
+        now = timezone.now()
+        return cls.objects.filter(started_at__lte=now, ended_at__gt=now).first()
 
 
 class SensorData(models.Model):
@@ -25,6 +61,10 @@ class SensorData(models.Model):
     emg_6 = models.FloatField(verbose_name='EMG channel 6', default=0)
     emg_7 = models.FloatField(verbose_name='EMG channel 7', default=0)
     emg_8 = models.FloatField(verbose_name='EMG channel 8', default=0)
+
+    # Labeled recording this sample belongs to (empty when nothing was being recorded)
+    recording = models.ForeignKey(Recording, on_delete=models.SET_NULL, null=True, blank=True,
+                                  editable=False, related_name='samples')
 
     # Date and time
     timestamp = models.DateTimeField(auto_now_add=True)
